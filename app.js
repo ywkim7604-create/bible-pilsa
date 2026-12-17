@@ -323,7 +323,7 @@ function go(i, first) {
     $(".t", prev).textContent = R.verses[+prev.dataset.i].t;
   }
   R.cur = i;
-  R.ta.value = ""; R.composing = false;
+  R.ta.value = ""; R.composing = false; R.finishing = false;
   if (i === -1) { R.ta.remove(); R.tools.remove(); R.ta.blur(); progress(); $("#finish").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const el = view.querySelector(`.v[data-i="${i}"]`);
   el.classList.add("cur");
@@ -332,6 +332,8 @@ function go(i, first) {
   paint();
   progress();
   R.ta.focus({ preventScroll: true });
+  // PC 에서 마지막 글자를 확정시키느라 입력칸을 놓았을 때는 한 박자 뒤에 다시 커서를 넣는다
+  setTimeout(() => { if (R && R.cur === i && document.activeElement !== R.ta && $("#cover").hidden) R.ta.focus({ preventScroll: true }); }, 0);
   const r = el.getBoundingClientRect();
   if (!first || r.top > innerHeight * 0.6) el.scrollIntoView({ behavior: first ? "auto" : "smooth", block: "center" });
 }
@@ -365,9 +367,21 @@ function paint() {
 
 function check(enter) {
   const st = R.state;
-  if (!st || R.composing && !enter) return false;
+  if (!st) return false;
   const complete = st.ok === st.total && st.bad === 0;
   if (!complete) return false;
+  if (R.composing) {
+    // PC 한글 입력기는 마지막 글자를 '조합 중'으로 붙잡고 있어서 그대로 비우면 글자가 다음 절로 딸려 간다.
+    // 입력칸을 잠깐 놓아 글자를 확정시킨 뒤(compositionend → paint → check) 다음 절로 넘어간다.
+    if (!matchMedia("(pointer: fine)").matches && !enter) return false;   // 휴대폰은 원래대로
+    if (!R.finishing) {
+      R.finishing = true;
+      R.ta.blur();
+      setTimeout(() => { if (R.finishing) { R.composing = false; paint(); } }, 60);   // compositionend 가 안 오는 브라우저 대비
+    }
+    return true;
+  }
+  R.finishing = false;
   const v = R.verses[R.cur], el = view.querySelector(`.v[data-i="${R.cur}"]`);
   markDone(R.code, R.c, v.n);
   el.classList.add("done");

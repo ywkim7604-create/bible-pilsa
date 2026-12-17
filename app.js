@@ -78,10 +78,26 @@ $("#lockForm").addEventListener("submit", async (e) => {
   }
 });
 
+// ── 회사 모드: 이름을 업무 용어로 바꾼다 ───────────────
+const W = () => !!S.work;
+const CODE = (code) => code.toUpperCase();
+const pad = (n, k = 3) => String(n).padStart(k, "0");
+const bookName = (code) => (W() ? `${CODE(code)}` : BOOK[code].name);
+const chName = (code, c) => (W() ? `${CODE(code)}-${pad(c)}` : `${BOOK[code].name} ${c}장`);
+const U = () => (W() ? "건" : "절");
+const T = (normal, work) => (W() ? work : normal);
+function applyMode() {
+  document.body.classList.toggle("work", W());
+  $("#favicon").href = W() ? "work-icon.svg" : "icon-192.png";
+  $("#lockTitle").textContent = T("성경필사", "Workspace");
+  $("#lockSub").textContent = T("비밀번호를 입력해 주세요", "접속 코드를 입력하세요");
+  $("#lockBtn").textContent = T("열기", "로그인");
+}
+
 // ── 상단 막대 ────────────────────────────────────────
 function setBar(title, backHash) {
   $("#title").textContent = title;
-  document.title = title === "성경필사" ? title : `${title} · 성경필사`;
+  document.title = W() ? "업무 현황 - Workspace" : title === "성경필사" ? title : `${title} · 성경필사`;
   const back = $("#back");
   back.hidden = !backHash;
   back.onclick = () => (location.hash = backHash);
@@ -98,13 +114,13 @@ function streak() {
   return n;
 }
 function home() {
-  setBar("성경필사");
+  setBar(T("성경필사", "업무 현황 대시보드"));
   const done = allDone(), pct = (done / TOTAL) * 100;
   const week = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
     const n = dayN(today(d));
-    week.push(`<div><i class="${n ? "on" : ""}">${n ? `<em>${n}</em>` : ""}</i>${"일월화수목금토"[d.getDay()]}</div>`);
+    week.push(`<div><i class="${n ? "on" : ""}">${n ? `<em>${n}</em>` : ""}</i>${W() ? `${d.getMonth() + 1}/${d.getDate()}` : "일월화수목금토"[d.getDay()]}</div>`);
   }
   // 이어 쓰기: 마지막 장을 다 썼으면 다음 장으로
   let L = S.last && BOOK[S.last.b], LC = S.last && S.last.c;
@@ -115,28 +131,28 @@ function home() {
   const section = (from, to, label) => {
     const list = BOOKS.slice(from, to);
     const d = list.reduce((a, b) => a + bookDone(b[0]), 0), t = list.reduce((a, b) => a + bookTotal(b[0]), 0);
-    return `<h2 class="sec">${label}<small>${d.toLocaleString()} / ${t.toLocaleString()}절</small></h2><div class="books">` +
+    return `<h2 class="sec">${label}<small>${d.toLocaleString()} / ${t.toLocaleString()}${U()}</small></h2><div class="books">` +
       list.map(([code, name]) => {
         const bd = bookDone(code), bt = bookTotal(code);
-        return `<button class="book ${bd === bt ? "done" : ""}" data-b="${code}"><b>${name}</b><span>${bd ? `${Math.floor((bd / bt) * 100)}%` : `${BOOK[code].counts.length}장`}</span><div class="meter"><i style="width:${(bd / bt) * 100}%"></i></div></button>`;
+        return `<button class="book ${bd === bt ? "done" : ""}" data-b="${code}"><b>${W() ? CODE(code) : name}</b><span>${W() ? `DOC-${pad(BOOK[code].i + 1, 2)} · ` : ""}${bd ? `${Math.floor((bd / bt) * 100)}%` : `${BOOK[code].counts.length}${T("장", "배치")}`}</span><div class="meter"><i style="width:${(bd / bt) * 100}%"></i></div></button>`;
       }).join("") + "</div>";
   };
   view.innerHTML = `
     <section class="hero">
-      <div class="sub">성경 전체 필사</div>
+      <div class="sub">${T("성경 전체 필사", "전체 처리율")}</div>
       <div class="big">${pct < 10 && pct > 0 ? pct.toFixed(2) : pct.toFixed(1)}%</div>
-      <div class="sub">${done.toLocaleString()} / ${TOTAL.toLocaleString()}절</div>
+      <div class="sub">${done.toLocaleString()} / ${TOTAL.toLocaleString()}${U()}</div>
       <div class="meter"><i style="width:${pct}%"></i></div>
       <div class="stats">
-        <div class="stat"><b>${dayN(today())}</b><span>오늘 쓴 절</span></div>
-        <div class="stat"><b>${streak()}</b><span>연속 일수</span></div>
-        <div class="stat"><b>${BOOKS.filter((b) => bookDone(b[0]) === bookTotal(b[0])).length}</b><span>마친 책</span></div>
+        <div class="stat"><b>${dayN(today())}</b><span>${T("오늘 쓴 절", "금일 처리")}</span></div>
+        <div class="stat"><b>${streak()}</b><span>${T("연속 일수", "연속 가동일")}</span></div>
+        <div class="stat"><b>${BOOKS.filter((b) => bookDone(b[0]) === bookTotal(b[0])).length}</b><span>${T("마친 책", "완료 문서")}</span></div>
       </div>
       <div class="week">${week.join("")}</div>
-      ${L ? `<button class="resume" id="resume">이어 쓰기 · ${L.name} ${LC}장</button>` : `<button class="resume" id="resume">창세기 1장부터 시작하기</button>`}
+      ${L ? `<button class="resume" id="resume">${T("이어 쓰기", "작업 계속")} · ${chName(L.code, LC)}</button>` : `<button class="resume" id="resume">${T("창세기 1장부터 시작하기", "작업 시작 · GEN-001")}</button>`}
     </section>
-    ${section(0, 39, "구약")}
-    ${section(39, 66, "신약")}`;
+    ${section(0, 39, T("구약", "아카이브 A"))}
+    ${section(39, 66, T("신약", "아카이브 B"))}`;
   $("#resume").onclick = () => (location.hash = L ? `#/r/${L.code}/${LC}` : "#/r/gen/1");
   view.querySelectorAll(".book").forEach((el) => (el.onclick = () => (location.hash = `#/b/${el.dataset.b}`)));
 }
@@ -145,10 +161,10 @@ function home() {
 function book(code) {
   const B = BOOK[code];
   if (!B) return (location.hash = "#/");
-  setBar(B.name, "#/");
+  setBar(W() ? `${CODE(code)} · DOC-${pad(B.i + 1, 2)}` : B.name, "#/");
   const bd = bookDone(code), bt = bookTotal(code);
   view.innerHTML = `
-    <div class="chhead"><span>${B.counts.length}장 · ${bt.toLocaleString()}절</span><span>${bd.toLocaleString()}절 필사 (${Math.floor((bd / bt) * 100)}%)</span></div>
+    <div class="chhead"><span>${B.counts.length}${T("장", "개 배치")} · ${bt.toLocaleString()}${U()}</span><span>${bd.toLocaleString()}${U()} ${T("필사", "처리")} (${Math.floor((bd / bt) * 100)}%)</span></div>
     <div class="chapters">${B.counts.map((n, i) => {
       const d = doneCount(code, i + 1), last = S.last && S.last.b === code && S.last.c === i + 1;
       return `<button class="chap ${d === n ? "done" : ""} ${last ? "last" : ""}" data-c="${i + 1}">${i + 1}${d && d < n ? `<i style="width:${(d / n) * 100}%"></i>` : ""}</button>`;
@@ -192,7 +208,7 @@ async function read(code, c) {
   const B = BOOK[code];
   c = +c;
   if (!B || !(c >= 1 && c <= B.counts.length)) return (location.hash = "#/");
-  setBar(`${B.name} ${c}장`, `#/b/${code}`);
+  setBar(chName(code, c), `#/b/${code}`);
   view.innerHTML = `<p class="hint">본문을 불러오는 중…</p>`;
   let verses;
   try { verses = (await loadBook(code))[c - 1]; }
@@ -204,14 +220,14 @@ async function read(code, c) {
   S.last = { b: code, c, t: Date.now() }; save();
 
   view.innerHTML = `
-    <div class="chhead"><span id="prog"></span><span>개역개정</span></div>
+    <div class="chhead"><span id="prog"></span><span>${T("개역개정", "원문 대조 입력")}</span></div>
     <div class="page">${verses.map((v, i) =>
-      `${v.h ? `<h3>${esc(v.h)}</h3>` : ""}<div class="v ${done.has(v.n) ? "done" : ""}" data-i="${i}"><sup>${v.l || v.n}</sup><span class="t">${esc(v.t)}</span></div>`
+      `${v.h ? `<h3>${esc(v.h)}</h3>` : ""}<div class="v ${done.has(v.n) ? "done" : ""}" data-i="${i}"><sup>${W() ? "#" : ""}${v.l || v.n}</sup><span class="t">${esc(v.t)}</span></div>`
     ).join("")}</div>
     <div id="finish"></div>
     <div class="chnav">
-      ${c > 1 ? `<a class="navbtn" href="#/r/${code}/${c - 1}">‹ ${c - 1}장</a>` : "<span></span>"}
-      ${c < B.counts.length ? `<a class="navbtn" href="#/r/${code}/${c + 1}">${c + 1}장 ›</a>` : nextBookLink(code)}
+      ${c > 1 ? `<a class="navbtn" href="#/r/${code}/${c - 1}">‹ ${W() ? pad(c - 1) : c - 1 + "장"}</a>` : "<span></span>"}
+      ${c < B.counts.length ? `<a class="navbtn" href="#/r/${code}/${c + 1}">${W() ? pad(c + 1) : c + 1 + "장"} ›</a>` : nextBookLink(code)}
     </div>`;
   view.querySelectorAll(".navbtn").forEach((a) => { a.style.textDecoration = "none"; a.style.color = "inherit"; });
 
@@ -220,7 +236,7 @@ async function read(code, c) {
   ta.className = "type"; ta.rows = 2;
   ta.setAttribute("autocomplete", "off"); ta.setAttribute("autocorrect", "off");
   ta.setAttribute("autocapitalize", "off"); ta.spellcheck = false;
-  ta.placeholder = "위 말씀을 따라 써 보세요";
+  ta.placeholder = T("위 말씀을 따라 써 보세요", "원문 내용을 입력하세요");
   ta.addEventListener("compositionstart", () => (R.composing = true));
   ta.addEventListener("compositionend", () => { R.composing = false; paint(); });
   ta.addEventListener("input", () => { autoGrow(ta); paint(); });
@@ -229,7 +245,7 @@ async function read(code, c) {
   });
   const tools = document.createElement("div");
   tools.className = "vtools";
-  tools.innerHTML = `<span id="acc"></span><button type="button" id="skip">이 절 건너뛰기</button>`;
+  tools.innerHTML = `<span id="acc"></span><button type="button" id="skip">${T("이 절 건너뛰기", "보류")}</button>`;
   R.ta = ta; R.tools = tools;
   tools.querySelector("#skip").onclick = () => { const n = nextTodo(R.cur + 1); go(n === -1 ? -1 : n); };
 
@@ -239,7 +255,7 @@ async function read(code, c) {
 
 function nextBookLink(code) {
   const nb = BOOKS[BOOK[code].i + 1];
-  return nb ? `<a class="navbtn" href="#/r/${nb[0]}/1">${nb[1]} ›</a>` : "<span></span>";
+  return nb ? `<a class="navbtn" href="#/r/${nb[0]}/1">${bookName(nb[0])} ›</a>` : "<span></span>";
 }
 function nextTodo(from) {
   const done = doneSet(R.code, R.c);
@@ -252,12 +268,17 @@ function shake(el) { el.classList.remove("shake"); void el.offsetWidth; el.class
 
 function progress() {
   const d = doneCount(R.code, R.c), n = R.verses.length;
-  $("#prog").textContent = `${d} / ${n}절`;
+  $("#prog").textContent = `${d} / ${n}${U()}`;
   const fin = $("#finish");
   if (d === n && R.cur === -1) {
     const B = BOOK[R.code], hasNext = R.c < B.counts.length, nb = BOOKS[B.i + 1];
     const href = hasNext ? `#/r/${R.code}/${R.c + 1}` : nb ? `#/r/${nb[0]}/1` : "#/";
-    fin.innerHTML = `<div class="finish"><p>${B.name} ${R.c}장 필사를 마쳤어요</p>
+    fin.innerHTML = W()
+      ? `<div class="finish"><p>${chName(R.code, R.c)} 배치 처리 완료</p>
+      <small>금일 ${dayN(today())}건 처리</small>
+      <div class="btns"><button class="primary" id="nextCh">${hasNext ? `다음 배치 (${pad(R.c + 1)})` : nb ? `${CODE(nb[0])} 시작` : "대시보드"}</button>
+      <button id="toBook">배치 목록</button></div></div>`
+      : `<div class="finish"><p>${B.name} ${R.c}장 필사를 마쳤어요</p>
       <small>오늘 ${dayN(today())}절 썼어요</small>
       <div class="btns"><button class="primary" id="nextCh">${hasNext ? `${R.c + 1}장 쓰기` : nb ? `${nb[1]} 시작` : "처음으로"}</button>
       <button id="toBook">${B.name} 목록</button></div></div>`;
@@ -322,19 +343,20 @@ function check(enter) {
   markDone(R.code, R.c, v.n);
   el.classList.add("done");
   const n = nextTodo(R.cur + 1);
-  if (n === -1) toast(`${BOOK[R.code].name} ${R.c}장 완료!`);
+  if (n === -1) toast(W() ? `${chName(R.code, R.c)} 처리 완료` : `${BOOK[R.code].name} ${R.c}장 완료!`);
   go(n);
   return true;
 }
 
 // ── 설정·백업 ────────────────────────────────────────
 const menu = $("#menu");
-$("#menuBtn").onclick = () => { syncUI(); $("#optSpaces").checked = S.opt.spaces; $("#optPunct").checked = S.opt.punct; menu.showModal(); };
+$("#optWork").onchange = (e) => { S.work = e.target.checked; save(); applyMode(); route(); };
+$("#menuBtn").onclick = () => { syncUI(); $("#optWork").checked = W(); $("#optSpaces").checked = S.opt.spaces; $("#optPunct").checked = S.opt.punct; menu.showModal(); };
 $("#optSpaces").onchange = (e) => { S.opt.spaces = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
 $("#optPunct").onchange = (e) => { S.opt.punct = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
 $("#exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify(S)], { type: "application/json" });
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `성경필사-기록-${today()}.json` });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: W() ? `workspace-backup-${today()}.json` : `성경필사-기록-${today()}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $("#importBtn").onclick = () => $("#importFile").click();
@@ -444,6 +466,39 @@ $("#syncDisconnect").onclick = () => {
 document.addEventListener("visibilitychange", () => { if (SY.token) sync(); });   // 앱을 열거나 닫을 때마다 맞춤
 syncUI();
 
+// 화면 가리기: Esc 또는 ⧉ 버튼 → 가짜 업무 화면, 다시 누르거나 화면을 누르면 돌아옴
+function cover(on) {
+  const c = $("#cover");
+  on = on ?? c.hidden;
+  if (on === !c.hidden) return;
+  if (on) { buildCover(); document.activeElement?.blur(); cover.title = document.title; document.title = "업무 현황 - Workspace"; }
+  else { document.title = cover.title || document.title; if (R && R.ta && R.cur >= 0) R.ta.focus({ preventScroll: true }); }
+  c.hidden = !on;
+}
+function buildCover() {
+  const r = (a, b) => Math.round(a + Math.random() * (b - a));
+  const bars = Array.from({ length: 12 }, (_, i) => `<i style="height:${r(30, 95)}%"><em>${i + 1}월</em></i>`).join("");
+  const rows = [["REQ-2041", "분기 실적 자료 취합", "진행 중"], ["REQ-2038", "협력사 계약 갱신 검토", "검토"], ["REQ-2035", "서버 점검 일정 공유", "완료"],
+    ["REQ-2033", "신규 입사자 계정 발급", "완료"], ["REQ-2029", "예산 집행 내역 정리", "진행 중"], ["REQ-2027", "주간 회의록 배포", "완료"]];
+  $("#cover").innerHTML = `<div class="cv">
+    <div class="cv-top"><b>Workspace</b><span>대시보드 · 리포트 · 일정 · 결재</span></div>
+    <h1>주간 운영 현황</h1>
+    <div class="cv-kpi">
+      <div><span>처리 요청</span><b>${r(1100, 1400).toLocaleString()}</b><em>▲ ${r(2, 9)}.${r(0, 9)}%</em></div>
+      <div><span>평균 처리 시간</span><b>${r(1, 3)}.${r(0, 9)}h</b><em>▼ ${r(1, 6)}.${r(0, 9)}%</em></div>
+      <div><span>SLA 준수율</span><b>9${r(6, 9)}.${r(0, 9)}%</b><em>▲ 0.${r(1, 9)}%p</em></div>
+      <div><span>미결 건</span><b>${r(20, 60)}</b><em>전주 대비</em></div>
+    </div>
+    <div class="cv-grid">
+      <div class="cv-card"><h2>월별 처리량</h2><div class="cv-bars">${bars}</div></div>
+      <div class="cv-card"><h2>최근 요청</h2><table>${rows.map((x) => `<tr><td>${x[0]}</td><td>${x[1]}</td><td><span class="tag">${x[2]}</span></td></tr>`).join("")}</table></div>
+    </div></div>`;
+}
+$("#cover").onclick = () => cover(false);
+$("#hideBtn").onclick = () => cover(true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); cover(); } });
+
+applyMode();
 applyFont();
 sync();
 (async () => {

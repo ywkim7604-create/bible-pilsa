@@ -1,6 +1,6 @@
 // 화면 파일은 네트워크 우선(고친 게 바로 보이게), 성경 본문·글꼴은 캐시 우선(한 번 열면 오프라인).
-const CACHE = "pilsa-v3";
-const SHELL = ["./", "index.html", "style.css", "app.js", "books.js", "manifest.json", "icon-192.png"];
+const CACHE = "pilsa-v4";
+const SHELL = ["./", "index.html", "style.css", "app.js", "books.js", "manifest.json", "icon-192.png", "work-icon.svg"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));

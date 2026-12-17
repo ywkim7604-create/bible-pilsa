@@ -6,7 +6,7 @@
 <title>성경필사</title>
 <meta name="theme-color" content="#f6f1e7">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" id="favicon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="성경필사">
@@ -20,6 +20,7 @@
   <button id="back" class="icon" aria-label="뒤로" hidden>‹</button>
   <h1 id="title">성경필사</h1>
   <div class="tools">
+    <button id="hideBtn" class="icon small" aria-label="화면 가리기" title="화면 가리기 (Esc)">⧉</button>
     <button id="fontDown" class="icon small" aria-label="글자 작게">가−</button>
     <button id="fontUp" class="icon small" aria-label="글자 크게">가+</button>
     <button id="menuBtn" class="icon" aria-label="설정">⋯</button>
@@ -30,18 +31,22 @@
 
 <div id="lock" hidden>
   <form id="lockForm">
-    <img src="icon-192.png" alt="" width="88" height="88">
-    <h2>성경필사</h2>
-    <p>비밀번호를 입력해 주세요</p>
+    <img src="icon-192.png" alt="" width="88" height="88" class="nlogo"><div class="wlogo">W</div>
+    <h2 id="lockTitle">성경필사</h2>
+    <p id="lockSub">비밀번호를 입력해 주세요</p>
     <input id="pw" type="password" inputmode="numeric" autocomplete="current-password" required>
-    <button class="primary">열기</button>
+    <button class="primary" id="lockBtn">열기</button>
     <p id="lockMsg" class="hint"></p>
   </form>
 </div>
 
+<div id="cover" hidden></div>
+
 <dialog id="menu">
   <form method="dialog">
     <h2>설정</h2>
+    <label class="row"><input type="checkbox" id="optWork"> 회사 모드 (업무 대시보드처럼 보이기)</label>
+    <p class="hint">어느 모드에서든 Esc 키나 위쪽 ⧉ 버튼을 누르면 가짜 업무 화면으로 바로 가려져요. 다시 누르면 돌아와요.</p>
     <label class="row"><input type="checkbox" id="optSpaces"> 띄어쓰기 틀려도 맞은 걸로</label>
     <label class="row"><input type="checkbox" id="optPunct"> 문장부호 생략 허용</label>
     <h2>기기 간 동기화</h2>

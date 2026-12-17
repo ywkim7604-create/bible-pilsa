@@ -62,6 +62,9 @@
     <p class="hint">켜면 필사 화면이 업무 대시보드 모양으로 바뀌어요. 기기마다 따로 정해져요. Esc 키나 위쪽 ⧉ 버튼을 누르면 가짜 업무 화면으로 바로 가려지고, 다시 누르면 돌아와요.</p>
     <label class="row"><input type="checkbox" id="optSpaces"> 띄어쓰기 틀려도 맞은 걸로</label>
     <label class="row"><input type="checkbox" id="optPunct"> 문장부호 생략 허용</label>
+    <h2>사용자</h2>
+    <div class="btns"><select id="who" class="sel"></select><button type="button" id="whoAdd">＋ 사용자 추가</button></div>
+    <p class="hint">가족이 같은 기기·같은 연결 키를 써도 기록은 사람마다 따로 저장돼요.</p>
     <h2>기기 간 동기화</h2>
     <div id="syncOff">
       <p class="hint">휴대폰·맥 등 여러 기기에서 같은 기록을 쓰려면 기기마다 한 번 GitHub 연결 키를 붙여넣으세요.
@@ -72,6 +75,9 @@
     <div id="syncOn" hidden>
       <p class="hint" id="syncState"></p>
       <div class="btns"><button type="button" id="syncNow">지금 맞추기</button><button type="button" id="syncDisconnect">끄기</button></div>
+      <div class="btns" style="margin-top:8px"><button type="button" id="inviteBtn">가족 초대 링크 만들기</button></div>
+      <input id="inviteLink" class="tok" readonly hidden style="margin-top:8px">
+      <p class="hint" style="margin-top:6px">링크를 카톡으로 보내고, 앱 비밀번호는 따로 알려 주세요. 링크에는 연결 키가 들어 있으니 가족에게만 보내세요.</p>
     </div>
     <h2>기록 백업</h2>
     <p class="hint">진도는 이 기기 브라우저에만 저장돼요. 가끔 내보내 두세요.</p>

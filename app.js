@@ -1,6 +1,25 @@
 "use strict";
+// ── 사용자(가족) ─────────────────────────────────────
+// 기본 사용자는 예전 저장 이름 그대로, 다른 사용자는 이름별로 따로 저장·동기화한다.
+const b64u = { enc: (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+  dec: (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))) };
+const PROFILES = JSON.parse(localStorage.getItem("pilsa.profiles") || "[]");   // 기본 외 사용자 이름들
+const saveProfiles = () => localStorage.setItem("pilsa.profiles", JSON.stringify(PROFILES));
+if (location.hash.startsWith("#join=")) {        // 가족 초대 링크: 이름과 연결 키를 받아 그 사용자로 시작
+  try {
+    const j = b64u.dec(location.hash.slice(6));
+    if (j.n) { if (!PROFILES.includes(j.n)) PROFILES.push(j.n); saveProfiles(); localStorage.setItem("pilsa.profile", j.n); }
+    if (j.k) { const sy = JSON.parse(localStorage.getItem("pilsa.sync") || "{}"); if (sy.token !== j.k) localStorage.setItem("pilsa.sync", JSON.stringify({ token: j.k, gist: j.g || "" })); }
+    sessionStorage.setItem("pilsa.joined", j.n || "1");
+  } catch {}
+  history.replaceState(null, "", location.pathname + location.search);
+}
+const ME = localStorage.getItem("pilsa.profile") || "";
+const pid = (n) => { let h = 5381; for (const ch of n) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(16); };
+const WHO = ME || localStorage.getItem("pilsa.mainName") || "";
+
 // ── 저장 ─────────────────────────────────────────────
-const KEY = "pilsa.v1";
+const KEY = ME ? `pilsa.v1:${pid(ME)}` : "pilsa.v1";
 const SIZES = [16, 18, 20, 22, 24, 27, 30];
 const S = Object.assign(
   { done: {}, days: {}, other: {}, last: null, opt: { spaces: true, punct: false }, fs: 2 },
@@ -166,7 +185,7 @@ function home() {
   };
   view.innerHTML = `
     <section class="hero">
-      <div class="sub">${T("성경 전체 필사", "전체 처리율")}</div>
+      <div class="sub">${T("성경 전체 필사", "전체 처리율")}${WHO && (ME || PROFILES.length) ? ` · ${esc(WHO)}` : ""}</div>
       <div class="big">${pct < 10 && pct > 0 ? pct.toFixed(2) : pct.toFixed(1)}%</div>
       <div class="sub">${done.toLocaleString()} / ${TOTAL.toLocaleString()}${U()}</div>
       <div class="meter"><i style="width:${pct}%"></i></div>
@@ -394,7 +413,7 @@ function check(enter) {
 // ── 설정·백업 ────────────────────────────────────────
 const menu = $("#menu");
 $("#optWork").onchange = (e) => { S.work = e.target.checked; save(); applyMode(); route(); };
-$("#menuBtn").onclick = () => { syncUI(); $("#optWork").checked = W(); $("#optSpaces").checked = S.opt.spaces; $("#optPunct").checked = S.opt.punct; menu.showModal(); };
+$("#menuBtn").onclick = () => { syncUI(); whoUI(); $("#optWork").checked = W(); $("#optSpaces").checked = S.opt.spaces; $("#optPunct").checked = S.opt.punct; menu.showModal(); };
 $("#optSpaces").onchange = (e) => { S.opt.spaces = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
 $("#optPunct").onchange = (e) => { S.opt.punct = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
 $("#exportBtn").onclick = () => {
@@ -416,6 +435,7 @@ $("#importFile").onchange = async (e) => {
 
 // ── 길 찾기 ──────────────────────────────────────────
 function route() {
+  if (location.hash.startsWith("#join=")) return location.reload();   // 이미 열린 탭에서 초대 링크를 눌렀을 때
   const p = location.hash.replace(/^#\/?/, "").split("/");
   R = p[0] === "r" ? R : null;
   if (p[0] === "b") book(p[1]);
@@ -426,7 +446,7 @@ function route() {
 }
 addEventListener("hashchange", route);
 // ── 기기 간 동기화 (GitHub 비공개 gist 에 기록 파일 하나) ──────
-const SYNCKEY = "pilsa.sync", FILE = "bible-pilsa.json";
+const SYNCKEY = "pilsa.sync", FILE = ME ? `bible-pilsa-${pid(ME)}.json` : "bible-pilsa.json";
 const SY = JSON.parse(localStorage.getItem(SYNCKEY) || "{}");      // { token, gist, at }
 const saveSY = () => localStorage.setItem(SYNCKEY, JSON.stringify(SY));
 let pushTimer = null, syncing = null, dirty = false;
@@ -454,7 +474,7 @@ function merge(R) {
 async function readRemote() {
   if (!SY.gist) {
     const list = await gh("/gists?per_page=100");
-    const g = list.find((g) => g.files && g.files[FILE]);
+    const g = list.find((g) => g.files && Object.keys(g.files).some((n) => n.startsWith("bible-pilsa")));   // 가족이 같은 gist 를 함께 씀
     if (g) SY.gist = g.id;
     else { const ng = await gh("/gists", { method: "POST", body: JSON.stringify({ public: false, description: "성경필사 기록 (앱이 자동으로 씀)", files: { [FILE]: { content: JSON.stringify(mine()) } } }) }); SY.gist = ng.id; }
     saveSY();
@@ -503,6 +523,25 @@ $("#syncConnect").onclick = async () => {
   else $("#syncToken").value = "";
 };
 $("#syncNow").onclick = () => sync(false);
+function whoUI() {
+  const sel = $("#who");
+  sel.innerHTML = [["", (localStorage.getItem("pilsa.mainName") || "나") + " (기본)"], ...PROFILES.map((n) => [n, n])]
+    .map(([v, l]) => `<option value="${esc(v)}"${v === ME ? " selected" : ""}>${esc(l)}</option>`).join("");
+}
+$("#who").onchange = (e) => { localStorage.setItem("pilsa.profile", e.target.value); location.hash = ""; location.reload(); };
+$("#whoAdd").onclick = () => {
+  const n = (prompt("새 사용자 이름 (예: 아내)") || "").trim();
+  if (!n) return;
+  if (!PROFILES.includes(n)) { PROFILES.push(n); saveProfiles(); }
+  localStorage.setItem("pilsa.profile", n); location.hash = ""; location.reload();
+};
+$("#inviteBtn").onclick = async () => {
+  const n = (prompt("초대할 분의 이름 (예: 아내)\n그분의 기록은 이 이름으로 따로 저장돼요.") || "").trim();
+  if (!n) return;
+  const link = location.origin + location.pathname + "#join=" + b64u.enc({ n, k: SY.token, g: SY.gist });
+  $("#inviteLink").value = link; $("#inviteLink").hidden = false; $("#inviteLink").select();
+  try { await navigator.clipboard.writeText(link); toast("초대 링크를 복사했어요"); } catch { toast("아래 링크를 길게 눌러 복사하세요"); }
+};
 $("#syncDisconnect").onclick = () => {
   if (!confirm("이 기기의 동기화를 끌까요? (기록은 이 기기에 그대로 남아요)")) return;
   for (const k of Object.keys(SY)) delete SY[k]; saveSY(); syncUI();
@@ -549,6 +588,10 @@ document.querySelectorAll("#side [data-nav]").forEach((a) => (a.onclick = (e) =>
   else if (n === "queue") { location.hash = "#/"; setTimeout(() => $("#resume")?.click(), 0); }
   else if (n === "settings") $("#menuBtn").click();
 }));
+if (sessionStorage.getItem("pilsa.joined")) {
+  const n = sessionStorage.getItem("pilsa.joined"); sessionStorage.removeItem("pilsa.joined");
+  setTimeout(() => toast(`${n === "1" ? "" : n + "님, "}환영해요! 기록은 따로 저장돼요`), 800);
+}
 applyMode();
 applyFont();
 sync();

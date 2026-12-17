@@ -245,3 +245,5 @@ body.work .week { display: none; }
 .cv td { padding: 9px 4px; border-bottom: 1px solid #f0f2f5; }
 .cv td:first-child { font-family: ui-monospace, Menlo, monospace; color: #6b7280; font-size: 12px; }
 .tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #e8f0fe; color: #2563eb; white-space: nowrap; }
+
+.sel { flex: 1; min-width: 0; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 15px; color: var(--ink); }

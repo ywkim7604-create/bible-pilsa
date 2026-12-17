@@ -132,3 +132,7 @@ dialog h2 + .row { margin-top: 0; }
 #lock input:focus { border-color: var(--accent); }
 #lock button { width: 100%; margin-top: 10px; padding: 14px; border-radius: 12px; border: 0; font-size: 16px; }
 #lock #lockMsg { margin-top: 12px; color: var(--bad); }
+.tok { width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 15px; margin-bottom: 8px; }
+.hint a { color: var(--accent); }
+#syncOff[hidden], #syncOn[hidden] { display: none; }
+dialog h2 { margin-top: 18px; }

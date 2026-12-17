@@ -3,10 +3,13 @@
 const KEY = "pilsa.v1";
 const SIZES = [16, 18, 20, 22, 24, 27, 30];
 const S = Object.assign(
-  { done: {}, days: {}, last: null, opt: { spaces: true, punct: false }, fs: 2 },
+  { done: {}, days: {}, other: {}, last: null, opt: { spaces: true, punct: false }, fs: 2 },
   JSON.parse(localStorage.getItem(KEY) || "{}")
 );
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+if (!S.dev) S.dev = Math.random().toString(36).slice(2, 10);   // 이 기기 이름표 (동기화용)
+const save = () => { localStorage.setItem(KEY, JSON.stringify(S)); schedulePush(); };
+// 그날 쓴 절 = 이 기기 + 다른 기기들
+const dayN = (d) => (S.days[d] || 0) + Object.values(S.other || {}).reduce((a, o) => a + (o[d] || 0), 0);
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
@@ -90,8 +93,8 @@ $("#fontUp").onclick = () => { S.fs = Math.min(SIZES.length - 1, S.fs + 1); appl
 // ── 홈 ──────────────────────────────────────────────
 function streak() {
   let n = 0, d = new Date();
-  if (!S.days[today(d)]) d.setDate(d.getDate() - 1);     // 오늘 아직 안 썼으면 어제부터 센다
-  while (S.days[today(d)]) { n++; d.setDate(d.getDate() - 1); }
+  if (!dayN(today(d))) d.setDate(d.getDate() - 1);     // 오늘 아직 안 썼으면 어제부터 센다
+  while (dayN(today(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
 function home() {
@@ -100,7 +103,7 @@ function home() {
   const week = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
-    const n = S.days[today(d)] || 0;
+    const n = dayN(today(d));
     week.push(`<div><i class="${n ? "on" : ""}">${n ? `<em>${n}</em>` : ""}</i>${"일월화수목금토"[d.getDay()]}</div>`);
   }
   // 이어 쓰기: 마지막 장을 다 썼으면 다음 장으로
@@ -125,7 +128,7 @@ function home() {
       <div class="sub">${done.toLocaleString()} / ${TOTAL.toLocaleString()}절</div>
       <div class="meter"><i style="width:${pct}%"></i></div>
       <div class="stats">
-        <div class="stat"><b>${S.days[today()] || 0}</b><span>오늘 쓴 절</span></div>
+        <div class="stat"><b>${dayN(today())}</b><span>오늘 쓴 절</span></div>
         <div class="stat"><b>${streak()}</b><span>연속 일수</span></div>
         <div class="stat"><b>${BOOKS.filter((b) => bookDone(b[0]) === bookTotal(b[0])).length}</b><span>마친 책</span></div>
       </div>
@@ -198,7 +201,7 @@ async function read(code, c) {
 
   const done = doneSet(code, c);
   R = { code, c, verses, cur: -1, composing: false };
-  S.last = { b: code, c }; save();
+  S.last = { b: code, c, t: Date.now() }; save();
 
   view.innerHTML = `
     <div class="chhead"><span id="prog"></span><span>개역개정</span></div>
@@ -255,7 +258,7 @@ function progress() {
     const B = BOOK[R.code], hasNext = R.c < B.counts.length, nb = BOOKS[B.i + 1];
     const href = hasNext ? `#/r/${R.code}/${R.c + 1}` : nb ? `#/r/${nb[0]}/1` : "#/";
     fin.innerHTML = `<div class="finish"><p>${B.name} ${R.c}장 필사를 마쳤어요</p>
-      <small>오늘 ${S.days[today()] || 0}절 썼어요</small>
+      <small>오늘 ${dayN(today())}절 썼어요</small>
       <div class="btns"><button class="primary" id="nextCh">${hasNext ? `${R.c + 1}장 쓰기` : nb ? `${nb[1]} 시작` : "처음으로"}</button>
       <button id="toBook">${B.name} 목록</button></div></div>`;
     $("#nextCh").onclick = () => (location.hash = href);
@@ -326,7 +329,7 @@ function check(enter) {
 
 // ── 설정·백업 ────────────────────────────────────────
 const menu = $("#menu");
-$("#menuBtn").onclick = () => { $("#optSpaces").checked = S.opt.spaces; $("#optPunct").checked = S.opt.punct; menu.showModal(); };
+$("#menuBtn").onclick = () => { syncUI(); $("#optSpaces").checked = S.opt.spaces; $("#optPunct").checked = S.opt.punct; menu.showModal(); };
 $("#optSpaces").onchange = (e) => { S.opt.spaces = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
 $("#optPunct").onchange = (e) => { S.opt.punct = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
 $("#exportBtn").onclick = () => {
@@ -356,7 +359,93 @@ function route() {
   if (p[0] !== "r") scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
+// ── 기기 간 동기화 (GitHub 비공개 gist 에 기록 파일 하나) ──────
+const SYNCKEY = "pilsa.sync", FILE = "bible-pilsa.json";
+const SY = JSON.parse(localStorage.getItem(SYNCKEY) || "{}");      // { token, gist, at }
+const saveSY = () => localStorage.setItem(SYNCKEY, JSON.stringify(SY));
+let pushTimer = null, syncing = null, dirty = false;
+function schedulePush() {
+  if (!SY.token) return;
+  dirty = true; clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => sync(), 4000);
+}
+async function gh(path, opt = {}) {
+  const r = await fetch("https://api.github.com" + path, { ...opt, cache: "no-store",
+    headers: { Authorization: "Bearer " + SY.token, Accept: "application/vnd.github+json", ...(opt.body ? { "Content-Type": "application/json" } : {}) } });
+  if (r.status === 401) throw new Error("연결 키가 맞지 않거나 만료됐어요");
+  if (!r.ok) throw new Error("GitHub 응답 " + r.status);
+  return r.json();
+}
+const mine = () => ({ v: 1, done: S.done, days: { ...S.other, [S.dev]: S.days }, last: S.last, opt: S.opt });
+function merge(R) {
+  for (const [k, arr] of Object.entries(R.done || {})) {
+    const set = new Set([...(S.done[k] || []), ...arr]);
+    S.done[k] = [...set].sort((a, b) => a - b);
+  }
+  for (const [dev, days] of Object.entries(R.days || {})) if (dev !== S.dev) S.other[dev] = days;
+  if (R.last && (!S.last || (R.last.t || 0) > (S.last.t || 0))) S.last = R.last;
+}
+async function readRemote() {
+  if (!SY.gist) {
+    const list = await gh("/gists?per_page=100");
+    const g = list.find((g) => g.files && g.files[FILE]);
+    if (g) SY.gist = g.id;
+    else { const ng = await gh("/gists", { method: "POST", body: JSON.stringify({ public: false, description: "성경필사 기록 (앱이 자동으로 씀)", files: { [FILE]: { content: JSON.stringify(mine()) } } }) }); SY.gist = ng.id; }
+    saveSY();
+  }
+  const g = await gh("/gists/" + SY.gist);
+  const f = g.files[FILE];
+  if (!f) return null;
+  return JSON.parse(f.truncated ? await (await fetch(f.raw_url)).text() : f.content);
+}
+async function sync(quiet = true) {
+  if (!SY.token) return;
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      dirty = false;
+      const before = JSON.stringify(mine());
+      const R = await readRemote();
+      if (R) merge(R);
+      localStorage.setItem(KEY, JSON.stringify(S));
+      const now = JSON.stringify(mine());
+      if (!R || now !== JSON.stringify({ v: 1, done: R.done, days: R.days, last: R.last, opt: R.opt }))
+        await gh("/gists/" + SY.gist, { method: "PATCH", body: JSON.stringify({ files: { [FILE]: { content: now } } }) });
+      SY.at = Date.now(); SY.err = ""; saveSY();
+      if (before !== now && !location.hash.startsWith("#/r/")) route();   // 다른 기기 기록이 들어오면 화면 새로 그림 (필사 중엔 건드리지 않음)
+      if (!quiet) toast("동기화했어요");
+    } catch (e) {
+      SY.err = e.message; saveSY();
+      if (!quiet) toast(e.message);
+    } finally { syncing = null; syncUI(); if (dirty) schedulePush(); }
+  })();
+  return syncing;
+}
+function syncUI() {
+  const on = !!SY.token;
+  $("#syncOff").hidden = on; $("#syncOn").hidden = !on;
+  $("#syncState").textContent = SY.err ? "문제: " + SY.err
+    : SY.at ? "마지막 동기화: " + new Date(SY.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "연결됨";
+}
+$("#syncConnect").onclick = async () => {
+  const t = $("#syncToken").value.trim();
+  if (!t) return;
+  SY.token = t; SY.gist = ""; SY.err = ""; saveSY();
+  $("#syncState").textContent = "연결 중…"; syncUI();
+  await sync(false);
+  if (SY.err) { delete SY.token; saveSY(); syncUI(); alert("연결하지 못했어요: " + SY.err); }
+  else $("#syncToken").value = "";
+};
+$("#syncNow").onclick = () => sync(false);
+$("#syncDisconnect").onclick = () => {
+  if (!confirm("이 기기의 동기화를 끌까요? (기록은 이 기기에 그대로 남아요)")) return;
+  for (const k of Object.keys(SY)) delete SY[k]; saveSY(); syncUI();
+};
+document.addEventListener("visibilitychange", () => { if (SY.token) sync(); });   // 앱을 열거나 닫을 때마다 맞춤
+syncUI();
+
 applyFont();
+sync();
 (async () => {
   const saved = localStorage.getItem(KEYSTORE);
   if (saved && window.crypto?.subtle) { try { await useRaw(unb64(saved)); route(); return; } catch {} }

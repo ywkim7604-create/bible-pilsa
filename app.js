@@ -8,13 +8,20 @@ const saveProfiles = () => localStorage.setItem("pilsa.profiles", JSON.stringify
 if (location.hash.startsWith("#join=")) {        // 가족 초대 링크: 이름과 연결 키를 받아 그 사용자로 시작
   try {
     const j = b64u.dec(location.hash.slice(6));
-    if (j.n) { if (!PROFILES.includes(j.n)) PROFILES.push(j.n); saveProfiles(); localStorage.setItem("pilsa.profile", j.n); }
+    if (j.n) {
+      if (!PROFILES.includes(j.n)) PROFILES.push(j.n); saveProfiles(); localStorage.setItem("pilsa.profile", j.n);
+      // 초대받은 기기는 '기본 사용자'(초대한 사람의 기록)를 쓰지 못하게 한다 — 이 기기에 기본 사용자 기록이 없을 때만
+      if (!localStorage.getItem("pilsa.v1")) localStorage.setItem("pilsa.guest", "1");
+    }
     if (j.k) { const sy = JSON.parse(localStorage.getItem("pilsa.sync") || "{}"); if (sy.token !== j.k) localStorage.setItem("pilsa.sync", JSON.stringify({ token: j.k, gist: j.g || "" })); }
     sessionStorage.setItem("pilsa.joined", j.n || "1");
   } catch {}
   history.replaceState(null, "", location.pathname + location.search);
 }
-const ME = localStorage.getItem("pilsa.profile") || "";
+// 이미 초대받아 쓰던 기기(기본 사용자 기록 없이 가족 이름만 있음)도 손님 기기로 본다
+if (!localStorage.getItem("pilsa.v1") && PROFILES.length && localStorage.getItem("pilsa.profile")) localStorage.setItem("pilsa.guest", "1");
+const GUEST = localStorage.getItem("pilsa.guest") === "1" && PROFILES.length > 0;
+const ME = localStorage.getItem("pilsa.profile") || (GUEST ? PROFILES[0] : "");
 const pid = (n) => { let h = 5381; for (const ch of n) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(16); };
 const WHO = ME || localStorage.getItem("pilsa.mainName") || "";
 
@@ -524,8 +531,9 @@ $("#syncConnect").onclick = async () => {
 };
 $("#syncNow").onclick = () => sync(false);
 function whoUI() {
+  $("#inviteBtn").hidden = GUEST;
   const sel = $("#who");
-  sel.innerHTML = [["", (localStorage.getItem("pilsa.mainName") || "나") + " (기본)"], ...PROFILES.map((n) => [n, n])]
+  sel.innerHTML = [...(GUEST ? [] : [["", (localStorage.getItem("pilsa.mainName") || "나") + " (기본)"]]), ...PROFILES.map((n) => [n, n])]
     .map(([v, l]) => `<option value="${esc(v)}"${v === ME ? " selected" : ""}>${esc(l)}</option>`).join("");
 }
 $("#who").onchange = (e) => { localStorage.setItem("pilsa.profile", e.target.value); location.hash = ""; location.reload(); };

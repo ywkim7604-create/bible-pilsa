@@ -222,3 +222,26 @@ body.work .search kbd { margin-left: auto; font: 11px ui-monospace, Menlo, monos
 .wd-bars em { position: absolute; bottom: -16px; left: -4px; right: -4px; text-align: center; font: normal 9px var(--sans); color: var(--ghost); }
 body.work .hero + .wd-trend { margin-top: 10px; }
 body.work .week { display: none; }
+
+/* ── 가리기 화면 ── */
+#cover { position: fixed; inset: 0; z-index: 40; background: #f3f5f8; overflow: auto; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #1f2937; cursor: default; }
+#cover[hidden] { display: none; }
+.cv { max-width: 1100px; margin: 0 auto; padding: 0 20px 40px; }
+.cv-top { display: flex; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid #e3e7ed; font-size: 13px; color: #6b7280; }
+.cv-top b { color: #fff; background: #2563eb; padding: 3px 9px; border-radius: 6px; font-size: 13px; }
+.cv h1 { font-size: 18px; margin: 22px 0 14px; }
+.cv-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.cv-kpi div, .cv-card { background: #fff; border: 1px solid #e3e7ed; border-radius: 8px; padding: 14px 16px; }
+.cv-kpi span { display: block; font-size: 12px; color: #6b7280; }
+.cv-kpi b { display: block; font-size: 24px; margin: 4px 0 2px; }
+.cv-kpi em { font-style: normal; font-size: 12px; color: #059669; }
+.cv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-top: 10px; }
+.cv-card h2 { font-size: 14px; margin: 0 0 12px; }
+.cv-bars { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding-bottom: 18px; }
+.cv-bars i { flex: 1; background: #93b4f5; border-radius: 3px 3px 0 0; position: relative; }
+.cv-bars i:last-child { background: #2563eb; }
+.cv-bars em { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font: normal 10px sans-serif; color: #9ca3af; }
+.cv table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cv td { padding: 9px 4px; border-bottom: 1px solid #f0f2f5; }
+.cv td:first-child { font-family: ui-monospace, Menlo, monospace; color: #6b7280; font-size: 12px; }
+.tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #e8f0fe; color: #2563eb; white-space: nowrap; }

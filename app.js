@@ -496,6 +496,38 @@ $("#syncDisconnect").onclick = () => {
 document.addEventListener("visibilitychange", () => { if (SY.token) sync(); });   // 앱을 열거나 닫을 때마다 맞춤
 syncUI();
 
+// 화면 가리기: Esc 또는 ⧉ 버튼 → 가짜 업무 화면, 다시 누르거나 화면을 누르면 돌아옴
+function cover(on) {
+  const c = $("#cover");
+  on = on ?? c.hidden;
+  if (on === !c.hidden) return;
+  if (on) { buildCover(); document.activeElement?.blur(); cover.title = document.title; document.title = "업무 현황 - Workspace"; }
+  else { document.title = cover.title || document.title; if (R && R.ta && R.cur >= 0) R.ta.focus({ preventScroll: true }); }
+  c.hidden = !on;
+}
+function buildCover() {
+  const r = (a, b) => Math.round(a + Math.random() * (b - a));
+  const bars = Array.from({ length: 12 }, (_, i) => `<i style="height:${r(30, 95)}%"><em>${i + 1}월</em></i>`).join("");
+  const rows = [["REQ-2041", "분기 실적 자료 취합", "진행 중"], ["REQ-2038", "협력사 계약 갱신 검토", "검토"], ["REQ-2035", "서버 점검 일정 공유", "완료"],
+    ["REQ-2033", "신규 입사자 계정 발급", "완료"], ["REQ-2029", "예산 집행 내역 정리", "진행 중"], ["REQ-2027", "주간 회의록 배포", "완료"]];
+  $("#cover").innerHTML = `<div class="cv">
+    <div class="cv-top"><b>Workspace</b><span>대시보드 · 리포트 · 일정 · 결재</span></div>
+    <h1>주간 운영 현황</h1>
+    <div class="cv-kpi">
+      <div><span>처리 요청</span><b>${r(1100, 1400).toLocaleString()}</b><em>▲ ${r(2, 9)}.${r(0, 9)}%</em></div>
+      <div><span>평균 처리 시간</span><b>${r(1, 3)}.${r(0, 9)}h</b><em>▼ ${r(1, 6)}.${r(0, 9)}%</em></div>
+      <div><span>SLA 준수율</span><b>9${r(6, 9)}.${r(0, 9)}%</b><em>▲ 0.${r(1, 9)}%p</em></div>
+      <div><span>미결 건</span><b>${r(20, 60)}</b><em>전주 대비</em></div>
+    </div>
+    <div class="cv-grid">
+      <div class="cv-card"><h2>월별 처리량</h2><div class="cv-bars">${bars}</div></div>
+      <div class="cv-card"><h2>최근 요청</h2><table>${rows.map((x) => `<tr><td>${x[0]}</td><td>${x[1]}</td><td><span class="tag">${x[2]}</span></td></tr>`).join("")}</table></div>
+    </div></div>`;
+}
+$("#cover").onclick = () => cover(false);
+$("#hideBtn").onclick = () => cover(true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); cover(); } });
+
 document.querySelectorAll("#side [data-nav]").forEach((a) => (a.onclick = (e) => {
   e.preventDefault();
   const n = a.dataset.nav;

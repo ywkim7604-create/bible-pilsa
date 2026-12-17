@@ -16,11 +16,23 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<aside id="side">
+  <div class="logo"><i>W</i> Workspace</div>
+  <nav>
+    <a href="#" data-nav="home"><s>▦</s>대시보드</a>
+    <a href="#" data-nav="queue"><s>☰</s>작업 큐</a>
+    <a href="#" data-nav="docs"><s>▤</s>문서 관리</a>
+    <a href="#" data-nav="report"><s>◔</s>리포트</a>
+    <a href="#" data-nav="calendar"><s>▣</s>일정</a>
+    <a href="#" data-nav="settings"><s>⚙</s>설정</a>
+  </nav>
+  <div class="side-foot">v2.4.1 · 운영</div>
+</aside>
 <header class="bar">
   <button id="back" class="icon" aria-label="뒤로" hidden>‹</button>
   <h1 id="title">성경필사</h1>
+  <div class="search">검색 <kbd>Ctrl K</kbd></div>
   <div class="tools">
-    <button id="hideBtn" class="icon small" aria-label="화면 가리기" title="화면 가리기 (Esc)">⧉</button>
     <button id="fontDown" class="icon small" aria-label="글자 작게">가−</button>
     <button id="fontUp" class="icon small" aria-label="글자 크게">가+</button>
     <button id="menuBtn" class="icon" aria-label="설정">⋯</button>
@@ -40,13 +52,11 @@
   </form>
 </div>
 
-<div id="cover" hidden></div>
-
 <dialog id="menu">
   <form method="dialog">
     <h2>설정</h2>
     <label class="row"><input type="checkbox" id="optWork"> 회사 모드 (업무 대시보드처럼 보이기)</label>
-    <p class="hint">어느 모드에서든 Esc 키나 위쪽 ⧉ 버튼을 누르면 가짜 업무 화면으로 바로 가려져요. 다시 누르면 돌아와요.</p>
+    <p class="hint">켜면 필사 화면이 업무 대시보드 모양으로 바뀌어요. 기기마다 따로 정해져요.</p>
     <label class="row"><input type="checkbox" id="optSpaces"> 띄어쓰기 틀려도 맞은 걸로</label>
     <label class="row"><input type="checkbox" id="optPunct"> 문장부호 생략 허용</label>
     <h2>기기 간 동기화</h2>

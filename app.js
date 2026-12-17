@@ -6,6 +6,7 @@ const S = Object.assign(
   { done: {}, days: {}, other: {}, last: null, opt: { spaces: true, punct: false }, fs: 2 },
   JSON.parse(localStorage.getItem(KEY) || "{}")
 );
+if (S.work === undefined) S.work = innerWidth >= 900;   // PC 에선 처음부터 업무 대시보드 모양
 if (!S.dev) S.dev = Math.random().toString(36).slice(2, 10);   // 이 기기 이름표 (동기화용)
 const save = () => { localStorage.setItem(KEY, JSON.stringify(S)); schedulePush(); };
 // 그날 쓴 절 = 이 기기 + 다른 기기들
@@ -86,6 +87,32 @@ const bookName = (code) => (W() ? `${CODE(code)}` : BOOK[code].name);
 const chName = (code, c) => (W() ? `${CODE(code)}-${pad(c)}` : `${BOOK[code].name} ${c}장`);
 const U = () => (W() ? "건" : "절");
 const T = (normal, work) => (W() ? work : normal);
+// 최근 n일 처리량 막대 그래프
+function trend(n = 14) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); out.push([d, dayN(today(d))]); }
+  const max = Math.max(5, ...out.map((x) => x[1]));
+  return `<div class="wd-card wd-trend"><div class="wd-h">일별 처리량 <small>최근 ${n}일</small></div><div class="wd-bars">${out.map(([d, v]) =>
+    `<i style="height:${Math.max(3, (v / max) * 100)}%" title="${v}건"${v ? "" : ' class="z"'}><em>${d.getMonth() + 1}/${d.getDate()}</em></i>`).join("")}</div></div>`;
+}
+function kpis(items) {
+  return `<div class="wd-kpis">${items.map(([label, val, sub, id]) =>
+    `<div class="wd-card"><span>${label}</span><b${id ? ` id="${id}"` : ""}>${val}</b><em>${sub}</em></div>`).join("")}</div>`;
+}
+function workTop(code, c, n) {
+  const d = doneCount(code, c), all = allDone();
+  return kpis([
+    ["금일 처리", `${dayN(today())}건`, `연속 ${streak()}일 가동`, "kToday"],
+    ["배치 진행", `${d} / ${n}`, `${chName(code, c)}`, "kBatch"],
+    ["문서 진행률", `${Math.floor((bookDone(code) / bookTotal(code)) * 100)}%`, `${CODE(code)} · DOC-${pad(BOOK[code].i + 1, 2)}`, ""],
+    ["전체 처리율", `${((all / TOTAL) * 100).toFixed(2)}%`, `${all.toLocaleString()} / ${TOTAL.toLocaleString()}건`, "kAll"],
+  ]) + trend();
+}
+function sideActive() {
+  const h = location.hash;
+  document.querySelectorAll("#side [data-nav]").forEach((a) => a.classList.toggle("on",
+    a.dataset.nav === (h.startsWith("#/r/") ? "queue" : h.startsWith("#/b/") ? "docs" : "home")));
+}
 function applyMode() {
   document.body.classList.toggle("work", W());
   $("#favicon").href = W() ? "work-icon.svg" : "icon-192.png";
@@ -151,6 +178,7 @@ function home() {
       <div class="week">${week.join("")}</div>
       ${L ? `<button class="resume" id="resume">${T("이어 쓰기", "작업 계속")} · ${chName(L.code, LC)}</button>` : `<button class="resume" id="resume">${T("창세기 1장부터 시작하기", "작업 시작 · GEN-001")}</button>`}
     </section>
+    ${W() ? trend(14) : ""}
     ${section(0, 39, T("구약", "아카이브 A"))}
     ${section(39, 66, T("신약", "아카이브 B"))}`;
   $("#resume").onclick = () => (location.hash = L ? `#/r/${L.code}/${LC}` : "#/r/gen/1");
@@ -219,8 +247,8 @@ async function read(code, c) {
   R = { code, c, verses, cur: -1, composing: false };
   S.last = { b: code, c, t: Date.now() }; save();
 
-  view.innerHTML = `
-    <div class="chhead"><span id="prog"></span><span>${T("개역개정", "원문 대조 입력")}</span></div>
+  view.innerHTML = `${W() ? `<div id="wtop">${workTop(code, c, verses.length)}</div>` : ""}
+    <div class="chhead"><span id="prog"></span><span>${T("개역개정", `원문 대조 입력 · ${chName(code, c)}`)}</span></div>
     <div class="page">${verses.map((v, i) =>
       `${v.h ? `<h3>${esc(v.h)}</h3>` : ""}<div class="v ${done.has(v.n) ? "done" : ""}" data-i="${i}"><sup>${W() ? "#" : ""}${v.l || v.n}</sup><span class="t">${esc(v.t)}</span></div>`
     ).join("")}</div>
@@ -269,6 +297,7 @@ function shake(el) { el.classList.remove("shake"); void el.offsetWidth; el.class
 function progress() {
   const d = doneCount(R.code, R.c), n = R.verses.length;
   $("#prog").textContent = `${d} / ${n}${U()}`;
+  if (W() && $("#wtop")) $("#wtop").innerHTML = workTop(R.code, R.c, n);   // 지표·그래프를 바로 갱신
   const fin = $("#finish");
   if (d === n && R.cur === -1) {
     const B = BOOK[R.code], hasNext = R.c < B.counts.length, nb = BOOKS[B.i + 1];
@@ -379,6 +408,7 @@ function route() {
   else if (p[0] === "r") read(p[1], p[2]);
   else home();
   if (p[0] !== "r") scrollTo(0, 0);
+  sideActive();
 }
 addEventListener("hashchange", route);
 // ── 기기 간 동기화 (GitHub 비공개 gist 에 기록 파일 하나) ──────
@@ -466,38 +496,13 @@ $("#syncDisconnect").onclick = () => {
 document.addEventListener("visibilitychange", () => { if (SY.token) sync(); });   // 앱을 열거나 닫을 때마다 맞춤
 syncUI();
 
-// 화면 가리기: Esc 또는 ⧉ 버튼 → 가짜 업무 화면, 다시 누르거나 화면을 누르면 돌아옴
-function cover(on) {
-  const c = $("#cover");
-  on = on ?? c.hidden;
-  if (on === !c.hidden) return;
-  if (on) { buildCover(); document.activeElement?.blur(); cover.title = document.title; document.title = "업무 현황 - Workspace"; }
-  else { document.title = cover.title || document.title; if (R && R.ta && R.cur >= 0) R.ta.focus({ preventScroll: true }); }
-  c.hidden = !on;
-}
-function buildCover() {
-  const r = (a, b) => Math.round(a + Math.random() * (b - a));
-  const bars = Array.from({ length: 12 }, (_, i) => `<i style="height:${r(30, 95)}%"><em>${i + 1}월</em></i>`).join("");
-  const rows = [["REQ-2041", "분기 실적 자료 취합", "진행 중"], ["REQ-2038", "협력사 계약 갱신 검토", "검토"], ["REQ-2035", "서버 점검 일정 공유", "완료"],
-    ["REQ-2033", "신규 입사자 계정 발급", "완료"], ["REQ-2029", "예산 집행 내역 정리", "진행 중"], ["REQ-2027", "주간 회의록 배포", "완료"]];
-  $("#cover").innerHTML = `<div class="cv">
-    <div class="cv-top"><b>Workspace</b><span>대시보드 · 리포트 · 일정 · 결재</span></div>
-    <h1>주간 운영 현황</h1>
-    <div class="cv-kpi">
-      <div><span>처리 요청</span><b>${r(1100, 1400).toLocaleString()}</b><em>▲ ${r(2, 9)}.${r(0, 9)}%</em></div>
-      <div><span>평균 처리 시간</span><b>${r(1, 3)}.${r(0, 9)}h</b><em>▼ ${r(1, 6)}.${r(0, 9)}%</em></div>
-      <div><span>SLA 준수율</span><b>9${r(6, 9)}.${r(0, 9)}%</b><em>▲ 0.${r(1, 9)}%p</em></div>
-      <div><span>미결 건</span><b>${r(20, 60)}</b><em>전주 대비</em></div>
-    </div>
-    <div class="cv-grid">
-      <div class="cv-card"><h2>월별 처리량</h2><div class="cv-bars">${bars}</div></div>
-      <div class="cv-card"><h2>최근 요청</h2><table>${rows.map((x) => `<tr><td>${x[0]}</td><td>${x[1]}</td><td><span class="tag">${x[2]}</span></td></tr>`).join("")}</table></div>
-    </div></div>`;
-}
-$("#cover").onclick = () => cover(false);
-$("#hideBtn").onclick = () => cover(true);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); cover(); } });
-
+document.querySelectorAll("#side [data-nav]").forEach((a) => (a.onclick = (e) => {
+  e.preventDefault();
+  const n = a.dataset.nav;
+  if (n === "home" || n === "docs") location.hash = "#/";
+  else if (n === "queue") { location.hash = "#/"; setTimeout(() => $("#resume")?.click(), 0); }
+  else if (n === "settings") $("#menuBtn").click();
+}));
 applyMode();
 applyFont();
 sync();

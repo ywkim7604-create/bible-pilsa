@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>성경필사</title>
+<meta name="theme-color" content="#f6f1e7">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="성경필사">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <button id="back" class="icon" aria-label="뒤로" hidden>‹</button>
+  <h1 id="title">성경필사</h1>
+  <div class="tools">
+    <button id="fontDown" class="icon small" aria-label="글자 작게">가−</button>
+    <button id="fontUp" class="icon small" aria-label="글자 크게">가+</button>
+    <button id="menuBtn" class="icon" aria-label="설정">⋯</button>
+  </div>
+</header>
+
+<main id="view"></main>
+
+<div id="lock" hidden>
+  <form id="lockForm">
+    <img src="icon-192.png" alt="" width="88" height="88">
+    <h2>성경필사</h2>
+    <p>비밀번호를 입력해 주세요</p>
+    <input id="pw" type="password" inputmode="numeric" autocomplete="current-password" required>
+    <button class="primary">열기</button>
+    <p id="lockMsg" class="hint"></p>
+  </form>
+</div>
+
+<dialog id="menu">
+  <form method="dialog">
+    <h2>설정</h2>
+    <label class="row"><input type="checkbox" id="optSpaces"> 띄어쓰기 틀려도 맞은 걸로</label>
+    <label class="row"><input type="checkbox" id="optPunct"> 문장부호 생략 허용</label>
+    <h2>기록 백업</h2>
+    <p class="hint">진도는 이 기기 브라우저에만 저장돼요. 가끔 내보내 두세요.</p>
+    <div class="btns">
+      <button type="button" id="exportBtn">내보내기</button>
+      <button type="button" id="importBtn">불러오기</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+    <div class="btns end"><button value="close" class="primary">닫기</button></div>
+  </form>
+</dialog>
+
+<script src="books.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

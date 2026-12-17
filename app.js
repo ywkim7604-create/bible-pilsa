@@ -1,0 +1,365 @@
+"use strict";
+// ── 저장 ─────────────────────────────────────────────
+const KEY = "pilsa.v1";
+const SIZES = [16, 18, 20, 22, 24, 27, 30];
+const S = Object.assign(
+  { done: {}, days: {}, last: null, opt: { spaces: true, punct: false }, fs: 2 },
+  JSON.parse(localStorage.getItem(KEY) || "{}")
+);
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+const $ = (s, el = document) => el.querySelector(s);
+const view = $("#view");
+const BOOK = Object.fromEntries(BOOKS.map((b, i) => [b[0], { i, code: b[0], name: b[1], abbr: b[2], counts: b[3] }]));
+const TOTAL = BOOKS.reduce((a, b) => a + b[3].reduce((x, y) => x + y, 0), 0);
+const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const doneSet = (b, c) => new Set(S.done[`${b}.${c}`] || []);
+const doneCount = (b, c) => (S.done[`${b}.${c}`] || []).length;
+const bookDone = (b) => BOOK[b].counts.reduce((a, _, i) => a + doneCount(b, i + 1), 0);
+const bookTotal = (b) => BOOK[b].counts.reduce((a, x) => a + x, 0);
+const allDone = () => Object.values(S.done).reduce((a, x) => a + x.length, 0);
+
+function markDone(b, c, n) {
+  const k = `${b}.${c}`, arr = S.done[k] || (S.done[k] = []);
+  if (!arr.includes(n)) { arr.push(n); arr.sort((x, y) => x - y); }
+  S.days[today()] = (S.days[today()] || 0) + 1;   // 다시 쓴 절도 '오늘 쓴 절'로 센다
+  save();
+}
+
+function toast(msg) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2300);
+}
+
+// ── 본문 (enc/ 의 잠긴 파일을 비밀번호로 만든 키로 푼다) ──────
+const KEYSTORE = "pilsa.key";
+let aesKey = null;
+const b64 = (u8) => btoa(String.fromCharCode(...u8));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function useRaw(raw) { aesKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]); }
+async function decrypt(buf) {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.subarray(0, 12) }, aesKey, buf.subarray(12)));
+}
+async function unlock(pw) {
+  const info = await (await fetch("enc/key.json", { cache: "no-cache" })).json();
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: unb64(info.salt), iterations: info.iter }, base, 256));
+  await useRaw(raw);
+  await decrypt(unb64(info.check));            // 비번이 틀리면 여기서 OperationError
+  localStorage.setItem(KEYSTORE, b64(raw));
+}
+const cache = new Map();
+async function loadBook(code) {
+  if (!cache.has(code)) cache.set(code, (async () => {
+    const r = await fetch(`enc/${code}.bin`);
+    if (!r.ok) throw new Error(r.status);
+    try { return JSON.parse(new TextDecoder().decode(await decrypt(new Uint8Array(await r.arrayBuffer())))); }
+    catch (e) { if (e.name === "OperationError") { localStorage.removeItem(KEYSTORE); showLock("비밀번호를 다시 입력해 주세요"); } throw e; }
+  })().catch((e) => { cache.delete(code); throw e; }));
+  return cache.get(code);
+}
+function showLock(msg = "") {
+  $("#lock").hidden = false; $("#lockMsg").textContent = msg;
+  setTimeout(() => $("#pw").focus(), 50);
+}
+$("#lockForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#lockMsg").textContent = "여는 중…";
+  try { await unlock($("#pw").value.trim()); $("#lock").hidden = true; $("#pw").value = ""; route(); }
+  catch (err) {
+    $("#lockMsg").textContent = err.name === "OperationError" ? "비밀번호가 맞지 않아요"
+      : !window.crypto?.subtle ? "이 브라우저에서는 열 수 없어요" : "열지 못했어요. 인터넷 연결을 확인해 주세요";
+  }
+});
+
+// ── 상단 막대 ────────────────────────────────────────
+function setBar(title, backHash) {
+  $("#title").textContent = title;
+  document.title = title === "성경필사" ? title : `${title} · 성경필사`;
+  const back = $("#back");
+  back.hidden = !backHash;
+  back.onclick = () => (location.hash = backHash);
+}
+function applyFont() { document.documentElement.style.setProperty("--fs", SIZES[S.fs] + "px"); }
+$("#fontDown").onclick = () => { S.fs = Math.max(0, S.fs - 1); applyFont(); save(); };
+$("#fontUp").onclick = () => { S.fs = Math.min(SIZES.length - 1, S.fs + 1); applyFont(); save(); };
+
+// ── 홈 ──────────────────────────────────────────────
+function streak() {
+  let n = 0, d = new Date();
+  if (!S.days[today(d)]) d.setDate(d.getDate() - 1);     // 오늘 아직 안 썼으면 어제부터 센다
+  while (S.days[today(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function home() {
+  setBar("성경필사");
+  const done = allDone(), pct = (done / TOTAL) * 100;
+  const week = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const n = S.days[today(d)] || 0;
+    week.push(`<div><i class="${n ? "on" : ""}">${n ? `<em>${n}</em>` : ""}</i>${"일월화수목금토"[d.getDay()]}</div>`);
+  }
+  // 이어 쓰기: 마지막 장을 다 썼으면 다음 장으로
+  let L = S.last && BOOK[S.last.b], LC = S.last && S.last.c;
+  if (L && doneCount(L.code, LC) >= L.counts[LC - 1]) {
+    if (LC < L.counts.length) LC++;
+    else if (BOOKS[L.i + 1]) { L = BOOK[BOOKS[L.i + 1][0]]; LC = 1; }
+  }
+  const section = (from, to, label) => {
+    const list = BOOKS.slice(from, to);
+    const d = list.reduce((a, b) => a + bookDone(b[0]), 0), t = list.reduce((a, b) => a + bookTotal(b[0]), 0);
+    return `<h2 class="sec">${label}<small>${d.toLocaleString()} / ${t.toLocaleString()}절</small></h2><div class="books">` +
+      list.map(([code, name]) => {
+        const bd = bookDone(code), bt = bookTotal(code);
+        return `<button class="book ${bd === bt ? "done" : ""}" data-b="${code}"><b>${name}</b><span>${bd ? `${Math.floor((bd / bt) * 100)}%` : `${BOOK[code].counts.length}장`}</span><div class="meter"><i style="width:${(bd / bt) * 100}%"></i></div></button>`;
+      }).join("") + "</div>";
+  };
+  view.innerHTML = `
+    <section class="hero">
+      <div class="sub">성경 전체 필사</div>
+      <div class="big">${pct < 10 && pct > 0 ? pct.toFixed(2) : pct.toFixed(1)}%</div>
+      <div class="sub">${done.toLocaleString()} / ${TOTAL.toLocaleString()}절</div>
+      <div class="meter"><i style="width:${pct}%"></i></div>
+      <div class="stats">
+        <div class="stat"><b>${S.days[today()] || 0}</b><span>오늘 쓴 절</span></div>
+        <div class="stat"><b>${streak()}</b><span>연속 일수</span></div>
+        <div class="stat"><b>${BOOKS.filter((b) => bookDone(b[0]) === bookTotal(b[0])).length}</b><span>마친 책</span></div>
+      </div>
+      <div class="week">${week.join("")}</div>
+      ${L ? `<button class="resume" id="resume">이어 쓰기 · ${L.name} ${LC}장</button>` : `<button class="resume" id="resume">창세기 1장부터 시작하기</button>`}
+    </section>
+    ${section(0, 39, "구약")}
+    ${section(39, 66, "신약")}`;
+  $("#resume").onclick = () => (location.hash = L ? `#/r/${L.code}/${LC}` : "#/r/gen/1");
+  view.querySelectorAll(".book").forEach((el) => (el.onclick = () => (location.hash = `#/b/${el.dataset.b}`)));
+}
+
+// ── 장 고르기 ────────────────────────────────────────
+function book(code) {
+  const B = BOOK[code];
+  if (!B) return (location.hash = "#/");
+  setBar(B.name, "#/");
+  const bd = bookDone(code), bt = bookTotal(code);
+  view.innerHTML = `
+    <div class="chhead"><span>${B.counts.length}장 · ${bt.toLocaleString()}절</span><span>${bd.toLocaleString()}절 필사 (${Math.floor((bd / bt) * 100)}%)</span></div>
+    <div class="chapters">${B.counts.map((n, i) => {
+      const d = doneCount(code, i + 1), last = S.last && S.last.b === code && S.last.c === i + 1;
+      return `<button class="chap ${d === n ? "done" : ""} ${last ? "last" : ""}" data-c="${i + 1}">${i + 1}${d && d < n ? `<i style="width:${(d / n) * 100}%"></i>` : ""}</button>`;
+    }).join("")}</div>`;
+  view.querySelectorAll(".chap").forEach((el) => (el.onclick = () => (location.hash = `#/r/${code}/${el.dataset.c}`)));
+}
+
+// ── 비교 ─────────────────────────────────────────────
+const PUNCT = /[.,?!·:;'"“”‘’()\[\]…~\-—]/;
+function skippable(ch) {
+  return (S.opt.spaces && /\s/.test(ch)) || (S.opt.punct && PUNCT.test(ch));
+}
+function prepTyped(s) {
+  let out = s.replace(/\s+/g, " ").replace(/^ /, "");
+  return [...out].filter((ch) => !skippable(ch));
+}
+// 한글 조합 중인 글자인지: 마지막 글자가 목표 글자를 '쓰는 중'이면 틀림으로 보지 않는다.
+const H0 = 0xac00;
+const parts = (ch) => { const c = ch.charCodeAt(0) - H0; return c < 0 || c > 11171 ? null : [Math.floor(c / 588), Math.floor((c % 588) / 28), c % 28]; };
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const JONG2CHO = { 1: 0, 2: 1, 4: 2, 7: 3, 8: 5, 16: 6, 17: 7, 19: 9, 20: 10, 21: 11, 22: 12, 23: 14, 24: 15, 25: 16, 26: 17, 27: 18 };
+function partial(typed, target, next) {
+  if (!typed || !target) return false;
+  const code = typed.charCodeAt(0);
+  if (code >= 0x3131 && code <= 0x318e) return true;                // 낱자 (ㅇ, ㅎ …)
+  const a = parts(typed), b = parts(target);
+  if (!a || !b || a[0] !== b[0]) return false;
+  if (a[1] !== b[1]) return a[2] === 0;                                 // 겹모음 쓰는 중 (오 → 와)
+  if (a[2] === 0) return b[2] !== 0;                                    // 받침 아직
+  if (b[2] === 0) {                                                     // 다음 글자 첫소리가 받침으로 붙은 상태 (여+ㅎ → 옇)
+    const n = next && parts(next);
+    return !!n && JONG2CHO[a[2]] === n[0];
+  }
+  return a[2] !== b[2];                                                 // 겹받침 쓰는 중 (갑 → 값) 등
+}
+
+// ── 필사 화면 ────────────────────────────────────────
+let R = null;   // 현재 장 상태
+
+async function read(code, c) {
+  const B = BOOK[code];
+  c = +c;
+  if (!B || !(c >= 1 && c <= B.counts.length)) return (location.hash = "#/");
+  setBar(`${B.name} ${c}장`, `#/b/${code}`);
+  view.innerHTML = `<p class="hint">본문을 불러오는 중…</p>`;
+  let verses;
+  try { verses = (await loadBook(code))[c - 1]; }
+  catch (e) { view.innerHTML = `<p class="hint">본문을 불러오지 못했어요. (${esc(String(e.message))})</p>`; return; }
+  if (location.hash !== `#/r/${code}/${c}`) return;
+
+  const done = doneSet(code, c);
+  R = { code, c, verses, cur: -1, composing: false };
+  S.last = { b: code, c }; save();
+
+  view.innerHTML = `
+    <div class="chhead"><span id="prog"></span><span>개역개정</span></div>
+    <div class="page">${verses.map((v, i) =>
+      `${v.h ? `<h3>${esc(v.h)}</h3>` : ""}<div class="v ${done.has(v.n) ? "done" : ""}" data-i="${i}"><sup>${v.l || v.n}</sup><span class="t">${esc(v.t)}</span></div>`
+    ).join("")}</div>
+    <div id="finish"></div>
+    <div class="chnav">
+      ${c > 1 ? `<a class="navbtn" href="#/r/${code}/${c - 1}">‹ ${c - 1}장</a>` : "<span></span>"}
+      ${c < B.counts.length ? `<a class="navbtn" href="#/r/${code}/${c + 1}">${c + 1}장 ›</a>` : nextBookLink(code)}
+    </div>`;
+  view.querySelectorAll(".navbtn").forEach((a) => { a.style.textDecoration = "none"; a.style.color = "inherit"; });
+
+  // 입력칸은 하나만 만들어 절 사이로 옮겨 다닌다 (모바일 키보드가 닫히지 않게)
+  const ta = document.createElement("textarea");
+  ta.className = "type"; ta.rows = 2;
+  ta.setAttribute("autocomplete", "off"); ta.setAttribute("autocorrect", "off");
+  ta.setAttribute("autocapitalize", "off"); ta.spellcheck = false;
+  ta.placeholder = "위 말씀을 따라 써 보세요";
+  ta.addEventListener("compositionstart", () => (R.composing = true));
+  ta.addEventListener("compositionend", () => { R.composing = false; paint(); });
+  ta.addEventListener("input", () => { autoGrow(ta); paint(); });
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!check(true)) shake(ta); }
+  });
+  const tools = document.createElement("div");
+  tools.className = "vtools";
+  tools.innerHTML = `<span id="acc"></span><button type="button" id="skip">이 절 건너뛰기</button>`;
+  R.ta = ta; R.tools = tools;
+  tools.querySelector("#skip").onclick = () => { const n = nextTodo(R.cur + 1); go(n === -1 ? -1 : n); };
+
+  view.querySelectorAll(".v").forEach((el) => (el.onclick = () => { const i = +el.dataset.i; if (i !== R.cur) go(i); }));
+  go(nextTodo(0), true);
+}
+
+function nextBookLink(code) {
+  const nb = BOOKS[BOOK[code].i + 1];
+  return nb ? `<a class="navbtn" href="#/r/${nb[0]}/1">${nb[1]} ›</a>` : "<span></span>";
+}
+function nextTodo(from) {
+  const done = doneSet(R.code, R.c);
+  for (let i = from; i < R.verses.length; i++) if (!done.has(R.verses[i].n)) return i;
+  for (let i = 0; i < from; i++) if (!done.has(R.verses[i].n)) return i;
+  return -1;
+}
+function autoGrow(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
+function shake(el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); }
+
+function progress() {
+  const d = doneCount(R.code, R.c), n = R.verses.length;
+  $("#prog").textContent = `${d} / ${n}절`;
+  const fin = $("#finish");
+  if (d === n && R.cur === -1) {
+    const B = BOOK[R.code], hasNext = R.c < B.counts.length, nb = BOOKS[B.i + 1];
+    const href = hasNext ? `#/r/${R.code}/${R.c + 1}` : nb ? `#/r/${nb[0]}/1` : "#/";
+    fin.innerHTML = `<div class="finish"><p>${B.name} ${R.c}장 필사를 마쳤어요</p>
+      <small>오늘 ${S.days[today()] || 0}절 썼어요</small>
+      <div class="btns"><button class="primary" id="nextCh">${hasNext ? `${R.c + 1}장 쓰기` : nb ? `${nb[1]} 시작` : "처음으로"}</button>
+      <button id="toBook">${B.name} 목록</button></div></div>`;
+    $("#nextCh").onclick = () => (location.hash = href);
+    $("#toBook").onclick = () => (location.hash = `#/b/${R.code}`);
+  } else fin.innerHTML = "";
+}
+
+function go(i, first) {
+  const prev = view.querySelector(".v.cur");
+  if (prev) {
+    prev.classList.remove("cur");
+    $(".t", prev).textContent = R.verses[+prev.dataset.i].t;
+  }
+  R.cur = i;
+  R.ta.value = ""; R.composing = false;
+  if (i === -1) { R.ta.remove(); R.tools.remove(); R.ta.blur(); progress(); $("#finish").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  const el = view.querySelector(`.v[data-i="${i}"]`);
+  el.classList.add("cur");
+  el.append(R.ta, R.tools);
+  autoGrow(R.ta);
+  paint();
+  progress();
+  R.ta.focus({ preventScroll: true });
+  const r = el.getBoundingClientRect();
+  if (!first || r.top > innerHeight * 0.6) el.scrollIntoView({ behavior: first ? "auto" : "smooth", block: "center" });
+}
+
+// 현재 절을 글자 단위로 칠한다
+function paint() {
+  const v = R.verses[R.cur], target = [...v.t];
+  const keep = [];
+  target.forEach((ch, k) => { if (!skippable(ch)) keep.push(k); });
+  const typed = prepTyped(R.ta.value);
+  const cls = new Array(target.length).fill("");
+  let ok = 0, bad = 0;
+  typed.forEach((ch, k) => {
+    if (k >= keep.length) { bad++; return; }
+    const ti = keep[k];
+    if (ch === target[ti]) { cls[ti] = "ok"; ok++; }
+    else if (k === typed.length - 1 && (R.composing || partial(ch, target[ti], target[keep[k + 1]]))) cls[ti] = "now";
+    else { cls[ti] = "bad"; bad++; }
+  });
+  // 건너뛴 글자(띄어쓰기·부호)는 앞까지 쓴 만큼 채운다
+  const upto = typed.length >= keep.length ? target.length : keep[typed.length];
+  for (let k = 0; k < upto; k++) if (!cls[k]) cls[k] = "ok";
+  if (typed.length < keep.length && !cls[keep[typed.length]] && !typed.length) cls[keep[0]] = "now";
+  $(".t", view.querySelector(".v.cur")).innerHTML = target.map((ch, k) =>
+    `<c class="${cls[k]}${ch === " " ? " space" : ""}">${esc(ch)}</c>`).join("");
+  const acc = $("#acc");
+  acc.textContent = typed.length ? `${Math.min(typed.length, keep.length)} / ${keep.length}자${bad ? ` · 틀린 글자 ${bad}` : ""}` : "";
+  R.state = { ok, bad, total: keep.length, len: typed.length };
+  check(false);
+}
+
+function check(enter) {
+  const st = R.state;
+  if (!st || R.composing && !enter) return false;
+  const complete = st.ok === st.total && st.bad === 0;
+  if (!complete) return false;
+  const v = R.verses[R.cur], el = view.querySelector(`.v[data-i="${R.cur}"]`);
+  markDone(R.code, R.c, v.n);
+  el.classList.add("done");
+  const n = nextTodo(R.cur + 1);
+  if (n === -1) toast(`${BOOK[R.code].name} ${R.c}장 완료!`);
+  go(n);
+  return true;
+}
+
+// ── 설정·백업 ────────────────────────────────────────
+const menu = $("#menu");
+$("#menuBtn").onclick = () => { $("#optSpaces").checked = S.opt.spaces; $("#optPunct").checked = S.opt.punct; menu.showModal(); };
+$("#optSpaces").onchange = (e) => { S.opt.spaces = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
+$("#optPunct").onchange = (e) => { S.opt.punct = e.target.checked; save(); if (R && R.cur >= 0 && location.hash.startsWith("#/r/")) paint(); };
+$("#exportBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify(S)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `성경필사-기록-${today()}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("#importBtn").onclick = () => $("#importFile").click();
+$("#importFile").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || typeof d.done !== "object") throw 0;
+    if (!confirm("지금 기록을 불러온 파일로 바꿀까요?")) return;
+    Object.assign(S, d); save(); applyFont(); menu.close(); route(); toast("기록을 불러왔어요");
+  } catch { alert("성경필사 기록 파일이 아니에요."); }
+  e.target.value = "";
+};
+
+// ── 길 찾기 ──────────────────────────────────────────
+function route() {
+  const p = location.hash.replace(/^#\/?/, "").split("/");
+  R = p[0] === "r" ? R : null;
+  if (p[0] === "b") book(p[1]);
+  else if (p[0] === "r") read(p[1], p[2]);
+  else home();
+  if (p[0] !== "r") scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+applyFont();
+(async () => {
+  const saved = localStorage.getItem(KEYSTORE);
+  if (saved && window.crypto?.subtle) { try { await useRaw(unb64(saved)); route(); return; } catch {} }
+  showLock();
+})();
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -530,6 +530,13 @@ $("#syncConnect").onclick = async () => {
   else $("#syncToken").value = "";
 };
 $("#syncNow").onclick = () => sync(false);
+$("#syncCopy").onclick = async () => {        // 홈 화면 앱끼리는 저장 공간이 달라 키를 직접 옮겨야 한다
+  const t = SY.token;
+  if (!t) return;
+  try { await navigator.clipboard.writeText(t); }
+  catch { const i = document.createElement("input"); i.value = t; document.body.append(i); i.select(); document.execCommand("copy"); i.remove(); }
+  alert("연결 키를 복사했어요. 다른 앱의 '기기 간 동기화' 칸에 붙여넣고 연결을 누르세요.");
+};
 function whoUI() {
   $("#inviteBtn").hidden = GUEST;
   const sel = $("#who");

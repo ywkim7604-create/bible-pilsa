@@ -169,7 +169,7 @@ body.work .chap.done { background: #e8f0fe; color: var(--accent); border-color: 
 body.work .chapters { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
 
 body.work .page { border-radius: 8px; padding: 0; font-size: calc(var(--fs) * .78); line-height: 1.7; overflow: hidden; }
-body.work .page h3 { display: none; }
+body.work .page h3 { margin: 0; padding: 8px 14px 8px 64px; font: 600 12.5px var(--sans); color: var(--accent); background: #f6f8fb; border-bottom: 1px solid var(--line); }   /* 소제목: 표의 구역 이름처럼 */
 body.work .v { padding: 9px 14px 9px 64px; border-radius: 0; border-bottom: 1px solid var(--line); }
 body.work .v:last-child { border-bottom: 0; }
 body.work .v sup { left: 0; top: 0; bottom: 0; width: 50px; text-align: center; padding-top: 11px; font: 500 11px ui-monospace, Menlo, monospace; color: var(--muted); background: #fafbfc; border-right: 1px solid var(--line); }

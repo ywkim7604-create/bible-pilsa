@@ -276,7 +276,7 @@ async function read(code, c) {
   view.innerHTML = `${W() ? `<div id="wtop">${workTop(code, c, verses.length)}</div>` : ""}
     <div class="chhead"><span id="prog"></span><span>${T("개역개정", `원문 대조 입력 · ${chName(code, c)}`)}</span></div>
     <div class="page">${verses.map((v, i) =>
-      `${v.h ? `<h3>${esc(v.h)}</h3>` : ""}<div class="v ${done.has(v.n) ? "done" : ""}" data-i="${i}"><sup>${W() ? "#" : ""}${v.l || v.n}</sup><span class="t">${esc(v.t)}</span></div>`
+      `${v.h ? `<h3>${esc(v.h)}</h3>` : ""}<div class="v ${done.has(v.n) ? "done" : ""}" data-i="${i}"><sup>${W() ? "#" : ""}${v.l || v.n}</sup><span class="t">${esc(v.t)}</span></div>${v.m ? `<h3>${esc(v.m)}</h3>` : ""}`
     ).join("")}</div>
     <div id="finish"></div>
     <div class="chnav">

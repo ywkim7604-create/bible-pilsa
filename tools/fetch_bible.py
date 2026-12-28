@@ -43,8 +43,11 @@ def chapter(book, ch):
             head = re.sub(r"\s*\([^)]*\d+:\d+[^)]*\)\s*$", "", head)  # 끝의 관련 구절 표시 제거
             continue
         num = m.group(2)
-        body = re.sub(r'<font class="smallTitle">.*?</font>', " ", m.group(3), flags=re.S)   # 절 중간에 끼인 소제목 빼기
+        mid = re.search(r'<font class="smallTitle">(.*?)</font>', m.group(3), re.S)   # 절 중간에 끼인 소제목
+        body = re.sub(r'<font class="smallTitle">.*?</font>', " ", m.group(3), flags=re.S)
         v = {"n": int(num.split("-")[0]), "t": strip(body)}
+        if mid:
+            v["m"] = re.sub(r"\s*\([^)]*\d+:\d+[^)]*\)\s*$", "", strip(mid.group(1)))   # 절 뒤에 보여 줄 소제목
         if "-" in num:
             v["l"] = num                                          # 합쳐진 절 (예: 18-19)
         if head:

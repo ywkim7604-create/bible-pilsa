@@ -349,7 +349,7 @@ function go(i, first) {
     $(".t", prev).textContent = R.verses[+prev.dataset.i].t;
   }
   R.cur = i;
-  R.ta.value = ""; R.composing = false; clearTimeout(R.advT);
+  R.ta.value = ""; R.composing = false; clearTimeout(R.advT); R.skip = null;
   if (i === -1) { R.ta.remove(); R.tools.remove(); R.ta.blur(); progress(); $("#finish").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const el = view.querySelector(`.v[data-i="${i}"]`);
   el.classList.add("cur");
@@ -369,7 +369,9 @@ function paint() {
   const v = R.verses[R.cur], target = [...v.t];
   const keep = [];
   target.forEach((ch, k) => { if (!skippable(ch)) keep.push(k); });
-  const typed = prepTyped(R.ta.value);
+  let typed = prepTyped(R.ta.value), skipN = 0;
+  // 맥 받아쓰기(음성)는 말을 시작한 뒤의 내용 전체를 다시 넣어 앞 절이 딸려 온다 → 이미 끝낸 앞부분은 무시
+  if (R.skip && typed.length >= R.skip.length && R.skip.every((ch, k) => typed[k] === ch)) { skipN = R.skip.length; typed = typed.slice(skipN); }
   const cls = new Array(target.length).fill("");
   let ok = 0, bad = 0;
   typed.forEach((ch, k) => {
@@ -387,7 +389,7 @@ function paint() {
     `<c class="${cls[k]}${ch === " " ? " space" : ""}">${esc(ch)}</c>`).join("");
   const acc = $("#acc");
   acc.textContent = typed.length ? `${Math.min(typed.length, keep.length)} / ${keep.length}자${bad ? ` · 틀린 글자 ${bad}` : ""}` : "";
-  R.state = { ok, bad, total: keep.length, over: Math.max(0, typed.length - keep.length) };
+  R.state = { ok, bad, total: keep.length, over: Math.max(0, typed.length - keep.length), skipN };
   check(false);
 }
 
@@ -412,14 +414,15 @@ function check(enter) {
     }, enter ? 0 : 400);
     return true;
   }
-  const carry = st.over ? overflow(R.ta.value, st.total) : "";
+  const carry = st.over ? overflow(R.ta.value, st.skipN + st.total) : "";
+  const nextSkip = prepTyped(R.ta.value).slice(0, st.skipN + st.total);   // 다음 절에서 무시할 앞부분
   const v = R.verses[R.cur], el = view.querySelector(`.v[data-i="${R.cur}"]`);
   markDone(R.code, R.c, v.n);
   el.classList.add("done");
   const n = nextTodo(R.cur + 1);
   if (n === -1) toast(W() ? `${chName(R.code, R.c)} 처리 완료` : `${BOOK[R.code].name} ${R.c}장 완료!`);
   go(n);
-  if (carry && R.cur !== -1) { R.ta.value = carry; autoGrow(R.ta); paint(); }
+  if (R.cur !== -1) { R.skip = nextSkip; if (carry) { R.ta.value = carry; autoGrow(R.ta); } paint(); }
   return true;
 }
 

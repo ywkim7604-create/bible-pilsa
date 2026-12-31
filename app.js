@@ -286,17 +286,7 @@ async function read(code, c) {
   view.querySelectorAll(".navbtn").forEach((a) => { a.style.textDecoration = "none"; a.style.color = "inherit"; });
 
   // 입력칸은 하나만 만들어 절 사이로 옮겨 다닌다 (모바일 키보드가 닫히지 않게)
-  const ta = document.createElement("textarea");
-  ta.className = "type"; ta.rows = 2;
-  ta.setAttribute("autocomplete", "off"); ta.setAttribute("autocorrect", "off");
-  ta.setAttribute("autocapitalize", "off"); ta.spellcheck = false;
-  ta.placeholder = T("위 말씀을 따라 써 보세요", "원문 내용을 입력하세요");
-  ta.addEventListener("compositionstart", () => (R.composing = true));
-  ta.addEventListener("compositionend", () => { R.composing = false; paint(); });
-  ta.addEventListener("input", () => { autoGrow(ta); paint(); });
-  ta.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!check(true)) shake(ta); }
-  });
+  const ta = newTA();
   const tools = document.createElement("div");
   tools.className = "vtools";
   tools.innerHTML = `<span id="acc"></span><button type="button" id="skip">${T("이 절 건너뛰기", "보류")}</button>`;
@@ -310,6 +300,21 @@ async function read(code, c) {
 function nextBookLink(code) {
   const nb = BOOKS[BOOK[code].i + 1];
   return nb ? `<a class="navbtn" href="#/r/${nb[0]}/1">${bookName(nb[0])} ›</a>` : "<span></span>";
+}
+// 절마다 새 입력칸을 쓴다: 같은 칸을 비워 다시 쓰면 맥 받아쓰기가 앞 절 문장을 도로 넣는다
+function newTA() {
+  const ta = document.createElement("textarea");
+  ta.className = "type"; ta.rows = 2;
+  ta.setAttribute("autocomplete", "off"); ta.setAttribute("autocorrect", "off");
+  ta.setAttribute("autocapitalize", "off"); ta.spellcheck = false;
+  ta.placeholder = T("위 말씀을 따라 써 보세요", "원문 내용을 입력하세요");
+  ta.addEventListener("compositionstart", () => (R.composing = true));
+  ta.addEventListener("compositionend", () => { R.composing = false; paint(); });
+  ta.addEventListener("input", () => { autoGrow(ta); paint(); });
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!check(true)) shake(ta); }
+  });
+  return ta;
 }
 function nextTodo(from) {
   const done = doneSet(R.code, R.c);
@@ -349,7 +354,8 @@ function go(i, first) {
     $(".t", prev).textContent = R.verses[+prev.dataset.i].t;
   }
   R.cur = i;
-  R.ta.value = ""; R.composing = false; clearTimeout(R.advT); R.skip = null;
+  if (!first || R.ta.value) { const old = R.ta; R.ta = newTA(); old.remove(); }
+  R.composing = false; clearTimeout(R.advT); R.skip = null;
   if (i === -1) { R.ta.remove(); R.tools.remove(); R.ta.blur(); progress(); $("#finish").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const el = view.querySelector(`.v[data-i="${i}"]`);
   el.classList.add("cur");

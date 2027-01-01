@@ -247,3 +247,12 @@ body.work .week { display: none; }
 .tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #e8f0fe; color: #2563eb; white-space: nowrap; }
 
 .sel { flex: 1; min-width: 0; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 15px; color: var(--ink); }
+
+/* 받아쓰기 겹침 표시 */
+.tawrap { position: relative; margin-top: 10px; }
+.tawrap .type { margin-top: 0; }
+.mirror { position: absolute; inset: 0; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden;
+  border-color: transparent !important; background: transparent !important; display: none; }
+.mirror s { color: var(--ghost); text-decoration-color: var(--ghost); }
+.tawrap.masked .mirror { display: block; }
+.tawrap.masked textarea { color: transparent; caret-color: var(--ink); }
